@@ -438,7 +438,7 @@ static void disp_clock()
     buf[4] = '0' + minute % 10;
     buf[5] = '\0';
 
-    fb_puts(buf, 5, 2, 2);
+    fb_puts(buf, 5, 6, 2);
 }
 
 static void disp_menu()
