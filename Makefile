@@ -71,9 +71,11 @@ src/ble/profile/legacy.c \
 src/ble/profile/batt.c \
 src/ble/profile/devinfo.c \
 src/ble/profile/ng.c \
+src/config_menu.c \
 src/config.c \
 src/legacyctrl.c \
 src/util/crc.c \
+src/util/write.c \
 src/ngctrl.c \
 src/ble/setup.c \
 src/ble/peripheral.c \

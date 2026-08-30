@@ -21,6 +21,9 @@
 #include "config.h"
 #include "debug.h"
 
+#include "config_menu.h"
+#include "util/write.h"
+
 #include "ble/setup.h"
 #include "ble/profile.h"
 
@@ -43,25 +46,21 @@ enum MODES {
 };
 
 static int menu_cursor=0;
-#define MENU_ITEMS_COUNT 8
+#define MENU_ITEMS_COUNT 6
 static const char *menu_labels[] = {
 	"ANIMATION",
 	"BT-PAIRING",
 	"CLOCK MODE",
 	"GAMES",
-	"SECURITY",
-	"BRIGHTNESS",
-	"SCAN-FREQ.",
+	"CONFIG",
 	"OFF"
 };
 #define MENU_IDX_ANIMATION 0
 #define MENU_IDX_BLE       1
 #define MENU_IDX_CLOCK     2
 #define MENU_IDX_GAMES     3
-#define MENU_IDX_SECURITY  4
-#define MENU_IDX_BRIGHTNESS 5
-#define MENU_IDX_SCAN_FREQ 6
-#define MENU_IDX_OFF       7
+#define MENU_IDX_CONFIG    4
+#define MENU_IDX_OFF       5
 
 #define ANI_BASE_SPEED_T      (200000) // uS
 #define ANI_MARQUE_SPEED_T    (100000) // uS
@@ -106,9 +105,7 @@ static void enter_clock_submenu();
 static void disp_stopwatch();
 void return_to_menu();
 static void enter_games_submenu(void);
-static void enter_security_submenu();
-static void enter_brightness_submenu();
-static void enter_scanfreq_submenu();
+static void enter_config_submenu(void);
 static void bt_pairing_bypass();
 
 __HIGH_CODE
@@ -377,41 +374,6 @@ static void disp_bat_stt(int bat_percent, int col, int row)
 	}
 }
 
-static void fb_putchar(char c, int col, int row)
-{
-	for (int i=0; i < 6; i++) {
-		if (col + i >= LED_COLS) break;
-		fb[col + i] = (fb[col + i] & ~(0x7f << row))
-				| (font5x7[c - ' '][i] << row);
-	}
-}
-
-static void fb_puts(char *s, int len, int col, int row)
-{
-	while (*s && len--) {
-		fb_putchar(*s, col, row);
-		col += 6;
-		s++;
-	}
-}
-
-static void fb_putchar_small(char c, int col, int row)
-{
-    for (int i = 0; i < 4; i++) {
-        if (col + i >= LED_COLS) break;
-        fb[col + i] = (fb[col + i] & ~(0x1f << row)) | (font3x5[c - ' '][i] << row);
-    }
-}
-
-static void fb_puts_small(char *s, int len, int col, int row)
-{
-    while (*s && len--) {
-        fb_putchar_small(*s, col, row);
-        col += 4;
-        s++;
-    }
-}
-
 static void disp_auth_code(uint16_t code)
 {
 	memset(fb, 0, sizeof(fb));
@@ -515,14 +477,8 @@ static void menu_select(){
         case MENU_IDX_GAMES:
             enter_games_submenu();
             break;
-        case MENU_IDX_SECURITY:
-            enter_security_submenu();
-            break;
-		case MENU_IDX_BRIGHTNESS:
-            enter_brightness_submenu();
-            break;
-		case MENU_IDX_SCAN_FREQ:
-			enter_scanfreq_submenu();
+		case MENU_IDX_CONFIG:
+			enter_config_submenu();
 			break;
         case MENU_IDX_OFF:
             mode = POWER_OFF;
@@ -619,93 +575,6 @@ static void clock_submenu_select()
     }
 }
 
-static int security_submenu_sel = 0;  // 0 = ENABLE, 1 = DISABLE 
-
-static void disp_security_submenu()
-{
-    memset(fb, 0, sizeof(fb));
-    if (security_submenu_sel == 0)
-        fb_putchar_small('>', 0, 0);
-    else
-        fb_putchar_small('>', 0, 6);
-
-    fb_puts_small("ENABLE", 6, 4, 0);
-    fb_puts_small("DISABLE", 7, 4, 6);
-}
-
-static void security_submenu_nav()
-{
-    security_submenu_sel ^= 1;
-    disp_security_submenu();
-}
-
-static void security_submenu_select()
-{
-    badge_cfg.ble_security = (security_submenu_sel == 0) ? 1 : 0;
-    cfg_writeflash_def(&badge_cfg);
-    return_to_menu();
-}
-
-static void disp_brightness_submenu()
-{
-    memset(fb, 0, sizeof(fb));
-	char buf[13];
-    sprintf(buf, "LEVEL:%d", badge_cfg.led_brightness+1);
-
-    fb_puts_small(buf, 13, 2, 3);
-	fb_putchar_small('+', 40, 0);
-	fb_putchar_small('-', 40, 6);
-}
-
-static void brightness_submenu_inc()
-{
-	badge_cfg.led_brightness = (badge_cfg.led_brightness + 1) > 3 ? 3 : (badge_cfg.led_brightness + 1);
-	disp_brightness_submenu();
-}
-
-static void brightness_submenu_dec()
-{
-	badge_cfg.led_brightness = (badge_cfg.led_brightness - 1) < 0 ? 0 : (badge_cfg.led_brightness - 1);
-	disp_brightness_submenu();
-}
-
-static void brightness_submenu_confirm()
-{
-	cfg_writeflash_def(&badge_cfg);
-	return_to_menu();
-}
-
-static void disp_scanfreq_submenu()
-{
-    memset(fb, 0, sizeof(fb));
-	char buf[13];
-    sprintf(buf, "FREQ.:%d", badge_cfg.led_scan_freq/100);
-
-    fb_puts_small(buf, 13, 2, 3);
-	fb_putchar_small('+', 40, 0);
-	fb_putchar_small('-', 40, 6);
-}
-
-static void scanfreq_submenu_inc()
-{
-	badge_cfg.led_scan_freq = (badge_cfg.led_scan_freq + 1) > 6000 ? 6000 : (badge_cfg.led_scan_freq + 100);
-	TMR0_TimerInit((FREQ_SYS / badge_cfg.led_scan_freq) / 2);
-	disp_scanfreq_submenu();
-}
-
-static void scanfreq_submenu_dec()
-{
-	badge_cfg.led_scan_freq = (badge_cfg.led_scan_freq - 1) < 1000 ? 1000 : (badge_cfg.led_scan_freq - 100);
-	TMR0_TimerInit((FREQ_SYS / badge_cfg.led_scan_freq) / 2);
-	disp_scanfreq_submenu();
-}
-
-static void scanfreq_submenu_confirm()
-{
-	cfg_writeflash_def(&badge_cfg);
-	return_to_menu();
-}
-
 static void bt_pairing_bypass()
 {
     legacy_bypass_auth();       // skip auth for this session
@@ -715,62 +584,6 @@ static void bt_pairing_bypass()
     btn_onLongPress(KEY1, return_to_menu);    // restore KEY1 long-press to normal
 #endif
     start_ble_animation();      // drop PIN display, show BT animation
-}
-
-static void enter_security_submenu()
-{
-    stop_all_animation();
-    // cursor starts on current state
-    security_submenu_sel = badge_cfg.ble_security ? 0 : 1;
-    btn_onOnePress(KEY1, security_submenu_nav);   // navigate up/down
-    btn_onOnePress(KEY2, security_submenu_nav);   // navigate up/down
-#if HW_KEY_COUNT == 4
-    auxbtn_onOnePress(KEY3, security_submenu_select);  // confirm
-    auxbtn_onOnePress(KEY4, return_to_menu);           // cancel
-#else
-    btn_onLongPress(KEY1, security_submenu_select);    // confirm
-    btn_onLongPress(KEY2, return_to_menu);              // cancel
-#endif
-    disp_security_submenu();
-}
-
-static void enter_brightness_submenu()
-{
-	stop_all_animation();
-	// cursor starts on current brightness level
-	btn_onOnePress(KEY1, brightness_submenu_inc);   // increase brightness
-	btn_onOnePress(KEY2, brightness_submenu_dec);   // decrease brightness
-
-	// All Buttons confirm brightness level and return to menu
-#if HW_KEY_COUNT == 4
-    auxbtn_onOnePress(KEY3, brightness_submenu_confirm);
-    auxbtn_onOnePress(KEY4, brightness_submenu_confirm);
-#else
-    btn_onLongPress(KEY1, brightness_submenu_confirm);
-    btn_onLongPress(KEY2, brightness_submenu_confirm);
-#endif
-
-	disp_brightness_submenu();
-}
-
-static void enter_scanfreq_submenu()
-{
-	stop_all_animation();
-	// cursor starts on current scan frequency
-	btn_onOnePress(KEY1, scanfreq_submenu_inc);   // increase scan frequency
-	btn_onOnePress(KEY2, scanfreq_submenu_dec);   // decrease scan frequency
-
-
-	// All Buttons confirm scan frequency and return to menu
-#if HW_KEY_COUNT == 4
-    auxbtn_onOnePress(KEY3, scanfreq_submenu_confirm);
-    auxbtn_onOnePress(KEY4, scanfreq_submenu_confirm);
-#else
-    btn_onLongPress(KEY1, scanfreq_submenu_confirm);
-    btn_onLongPress(KEY2, scanfreq_submenu_confirm);
-#endif
-
-	disp_scanfreq_submenu();
 }
 
 static void enter_clock_submenu()
@@ -858,6 +671,12 @@ static void enter_games_submenu(void)
 #endif
 
     disp_games_submenu();
+}
+
+static void enter_config_submenu(void)
+{
+	stop_all_animation();
+	config_menu(return_to_menu);
 }
 
 void return_to_menu()
