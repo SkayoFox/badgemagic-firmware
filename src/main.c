@@ -43,13 +43,14 @@ enum MODES {
 };
 
 static int menu_cursor=0;
-#define MENU_ITEMS_COUNT 6
+#define MENU_ITEMS_COUNT 7
 static const char *menu_labels[] = {
 	"ANIMATION",
 	"BT-PAIRING",
 	"CLOCK MODE",
 	"GAMES",
 	"SECURITY",
+	"BRIGHTNESS",
 	"OFF"
 };
 #define MENU_IDX_ANIMATION 0
@@ -57,7 +58,8 @@ static const char *menu_labels[] = {
 #define MENU_IDX_CLOCK     2
 #define MENU_IDX_GAMES     3
 #define MENU_IDX_SECURITY  4
-#define MENU_IDX_OFF       5
+#define MENU_IDX_BRIGHTNESS 5
+#define MENU_IDX_OFF       6
 
 #define ANI_BASE_SPEED_T      (200000) // uS
 #define ANI_MARQUE_SPEED_T    (100000) // uS
@@ -103,6 +105,7 @@ static void disp_stopwatch();
 void return_to_menu();
 static void enter_games_submenu(void);
 static void enter_security_submenu();
+static void enter_brightness_submenu();
 static void bt_pairing_bypass();
 
 __HIGH_CODE
@@ -512,6 +515,9 @@ static void menu_select(){
         case MENU_IDX_SECURITY:
             enter_security_submenu();
             break;
+		case MENU_IDX_BRIGHTNESS:
+            enter_brightness_submenu();
+            break;
         case MENU_IDX_OFF:
             mode = POWER_OFF;
             poweroff();
@@ -621,10 +627,33 @@ static void disp_security_submenu()
     fb_puts_small("DISABLE", 7, 4, 6);
 }
 
+static void disp_brightness_submenu()
+{
+    memset(fb, 0, sizeof(fb));
+	char buf[13];
+    sprintf(buf, "LEVEL:%d", badge_cfg.led_brightness+1);
+
+    fb_puts_small(buf, 13, 2, 3);
+	fb_putchar_small('+', 40, 0);
+	fb_putchar_small('-', 40, 6);
+}
+
 static void security_submenu_nav()
 {
     security_submenu_sel ^= 1;
     disp_security_submenu();
+}
+
+static void brightness_submenu_inc()
+{
+	badge_cfg.led_brightness = (badge_cfg.led_brightness + 1) > 3 ? 3 : (badge_cfg.led_brightness + 1);
+	disp_brightness_submenu();
+}
+
+static void brightness_submenu_dec()
+{
+	badge_cfg.led_brightness = (badge_cfg.led_brightness - 1) < 0 ? 0 : (badge_cfg.led_brightness - 1);
+	disp_brightness_submenu();
 }
 
 static void security_submenu_select()
@@ -632,6 +661,12 @@ static void security_submenu_select()
     badge_cfg.ble_security = (security_submenu_sel == 0) ? 1 : 0;
     cfg_writeflash_def(&badge_cfg);
     return_to_menu();
+}
+
+static void brightness_submenu_confirm()
+{
+	cfg_writeflash_def(&badge_cfg);
+	return_to_menu();
 }
 
 static void bt_pairing_bypass()
@@ -660,6 +695,25 @@ static void enter_security_submenu()
     btn_onLongPress(KEY2, return_to_menu);              // cancel
 #endif
     disp_security_submenu();
+}
+
+static void enter_brightness_submenu()
+{
+	stop_all_animation();
+	// cursor starts on current brightness level
+	btn_onOnePress(KEY1, brightness_submenu_inc);   // increase brightness
+	btn_onOnePress(KEY2, brightness_submenu_dec);   // decrease brightness
+
+	// All Buttons confirm brightness level and return to menu
+#if HW_KEY_COUNT == 4
+    auxbtn_onOnePress(KEY3, brightness_submenu_confirm);
+    auxbtn_onOnePress(KEY4, brightness_submenu_confirm);
+#else
+    btn_onLongPress(KEY1, brightness_submenu_confirm);
+    btn_onLongPress(KEY2, brightness_submenu_confirm);
+#endif
+
+	disp_brightness_submenu();
 }
 
 static void enter_clock_submenu()
@@ -886,8 +940,8 @@ int main()
 #endif
 
 	power_init();
-	disp_charging();
 	cfg_init();
+	disp_charging();
 	xbm_t spl = {
 		.bits = &(badge_cfg.splash_bm_bits),
 		.w = badge_cfg.splash_bm_w,
