@@ -43,7 +43,7 @@ enum MODES {
 };
 
 static int menu_cursor=0;
-#define MENU_ITEMS_COUNT 7
+#define MENU_ITEMS_COUNT 8
 static const char *menu_labels[] = {
 	"ANIMATION",
 	"BT-PAIRING",
@@ -51,6 +51,7 @@ static const char *menu_labels[] = {
 	"GAMES",
 	"SECURITY",
 	"BRIGHTNESS",
+	"SCAN-FREQ.",
 	"OFF"
 };
 #define MENU_IDX_ANIMATION 0
@@ -59,7 +60,8 @@ static const char *menu_labels[] = {
 #define MENU_IDX_GAMES     3
 #define MENU_IDX_SECURITY  4
 #define MENU_IDX_BRIGHTNESS 5
-#define MENU_IDX_OFF       6
+#define MENU_IDX_SCAN_FREQ 6
+#define MENU_IDX_OFF       7
 
 #define ANI_BASE_SPEED_T      (200000) // uS
 #define ANI_MARQUE_SPEED_T    (100000) // uS
@@ -106,6 +108,7 @@ void return_to_menu();
 static void enter_games_submenu(void);
 static void enter_security_submenu();
 static void enter_brightness_submenu();
+static void enter_scanfreq_submenu();
 static void bt_pairing_bypass();
 
 __HIGH_CODE
@@ -518,6 +521,9 @@ static void menu_select(){
 		case MENU_IDX_BRIGHTNESS:
             enter_brightness_submenu();
             break;
+		case MENU_IDX_SCAN_FREQ:
+			enter_scanfreq_submenu();
+			break;
         case MENU_IDX_OFF:
             mode = POWER_OFF;
             poweroff();
@@ -627,6 +633,19 @@ static void disp_security_submenu()
     fb_puts_small("DISABLE", 7, 4, 6);
 }
 
+static void security_submenu_nav()
+{
+    security_submenu_sel ^= 1;
+    disp_security_submenu();
+}
+
+static void security_submenu_select()
+{
+    badge_cfg.ble_security = (security_submenu_sel == 0) ? 1 : 0;
+    cfg_writeflash_def(&badge_cfg);
+    return_to_menu();
+}
+
 static void disp_brightness_submenu()
 {
     memset(fb, 0, sizeof(fb));
@@ -636,12 +655,6 @@ static void disp_brightness_submenu()
     fb_puts_small(buf, 13, 2, 3);
 	fb_putchar_small('+', 40, 0);
 	fb_putchar_small('-', 40, 6);
-}
-
-static void security_submenu_nav()
-{
-    security_submenu_sel ^= 1;
-    disp_security_submenu();
 }
 
 static void brightness_submenu_inc()
@@ -656,14 +669,38 @@ static void brightness_submenu_dec()
 	disp_brightness_submenu();
 }
 
-static void security_submenu_select()
+static void brightness_submenu_confirm()
 {
-    badge_cfg.ble_security = (security_submenu_sel == 0) ? 1 : 0;
-    cfg_writeflash_def(&badge_cfg);
-    return_to_menu();
+	cfg_writeflash_def(&badge_cfg);
+	return_to_menu();
 }
 
-static void brightness_submenu_confirm()
+static void disp_scanfreq_submenu()
+{
+    memset(fb, 0, sizeof(fb));
+	char buf[13];
+    sprintf(buf, "FREQ.:%d", badge_cfg.led_scan_freq/100);
+
+    fb_puts_small(buf, 13, 2, 3);
+	fb_putchar_small('+', 40, 0);
+	fb_putchar_small('-', 40, 6);
+}
+
+static void scanfreq_submenu_inc()
+{
+	badge_cfg.led_scan_freq = (badge_cfg.led_scan_freq + 1) > 6000 ? 6000 : (badge_cfg.led_scan_freq + 100);
+	TMR0_TimerInit((FREQ_SYS / badge_cfg.led_scan_freq) / 2);
+	disp_scanfreq_submenu();
+}
+
+static void scanfreq_submenu_dec()
+{
+	badge_cfg.led_scan_freq = (badge_cfg.led_scan_freq - 1) < 1000 ? 1000 : (badge_cfg.led_scan_freq - 100);
+	TMR0_TimerInit((FREQ_SYS / badge_cfg.led_scan_freq) / 2);
+	disp_scanfreq_submenu();
+}
+
+static void scanfreq_submenu_confirm()
 {
 	cfg_writeflash_def(&badge_cfg);
 	return_to_menu();
@@ -714,6 +751,26 @@ static void enter_brightness_submenu()
 #endif
 
 	disp_brightness_submenu();
+}
+
+static void enter_scanfreq_submenu()
+{
+	stop_all_animation();
+	// cursor starts on current scan frequency
+	btn_onOnePress(KEY1, scanfreq_submenu_inc);   // increase scan frequency
+	btn_onOnePress(KEY2, scanfreq_submenu_dec);   // decrease scan frequency
+
+
+	// All Buttons confirm scan frequency and return to menu
+#if HW_KEY_COUNT == 4
+    auxbtn_onOnePress(KEY3, scanfreq_submenu_confirm);
+    auxbtn_onOnePress(KEY4, scanfreq_submenu_confirm);
+#else
+    btn_onLongPress(KEY1, scanfreq_submenu_confirm);
+    btn_onLongPress(KEY2, scanfreq_submenu_confirm);
+#endif
+
+	disp_scanfreq_submenu();
 }
 
 static void enter_clock_submenu()
@@ -922,7 +979,9 @@ int main()
 	usb_start();
 
 	led_init();
-	TMR0_TimerInit((FREQ_SYS / 2000) / 2);
+	cfg_init();
+
+	TMR0_TimerInit((FREQ_SYS / badge_cfg.led_scan_freq) / 2);
 	TMR0_ITCfg(ENABLE, TMR0_3_IT_CYC_END);
 	PFIC_EnableIRQ(TMR0_IRQn);
 
@@ -940,7 +999,6 @@ int main()
 #endif
 
 	power_init();
-	cfg_init();
 	disp_charging();
 	xbm_t spl = {
 		.bits = &(badge_cfg.splash_bm_bits),
