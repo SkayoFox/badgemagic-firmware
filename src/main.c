@@ -482,6 +482,9 @@ static void menu_select(){
 			break;
         case MENU_IDX_OFF:
             mode = POWER_OFF;
+			memset(fb, 0, sizeof(fb));
+			fb_puts_small("POWER OFF", 12, 2, 3);
+			DelayMs(1000);
             poweroff();
             break;
     }
