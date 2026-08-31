@@ -718,8 +718,13 @@ static void disp_charging()
 			blink = !blink;
 			DelayMs(500);
 		} else {
+			memset(fb, 0, sizeof(fb));
 			disp_bat_stt(percent, 7, 2);
+			char buf[4];
+			sprintf(buf, "%d%%", percent);
+			fb_puts_small(buf, strlen(buf), 25, 3);
 			DelayMs(500);
+			memset(fb, 0, sizeof(fb));
 			return;
 		}
 	}
